@@ -66,6 +66,8 @@ def grab(src, start, dur, grade=True, cy=None):
     p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(start, 0):.3f}", "-i", src, "-t", f"{dur + .3:.3f}",
                         "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True)
     a = np.frombuffer(p.stdout, np.uint8).reshape(-1, H, W, 3)
+    while len(a) > 2 and np.abs(a[0].astype(np.int16) - a[1]).mean() < 0.4:  # drop held first frames (no hold on the cut)
+        a = a[1:]
     n = int(round(dur * FPS))
     if len(a) < n:
         a = np.concatenate([a, np.repeat(a[-1:], n - len(a), 0)])
