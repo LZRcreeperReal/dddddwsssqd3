@@ -42,3 +42,11 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - Aura transition is OK again, but **copy the user's version exactly**: 2 layered auras moving at different speeds, one a bit smaller/inside, **white + black multicolor** (like their edit), not red/purple
 - Keep the H7 logo intro
 - Uploads over ~30MB fail in the app: ask for a share link (Google Drive "anyone with link", Dropbox `?dl=1`) or trimmed/split clips
+
+## User's AURA transition (studied frame by frame from their koenigsegg edit) = `auratr` flag
+- 1 beat before the cut, the NEXT clip's car pops in as a cutout sticker over the current shot: **slides in fast with heavy horizontal motion blur** (~0.16 of the beat), **boils** (updates every 2 frames), then **smears out** horizontally into a hard cut on the beat
+- Around the car: **inner BLACK layer** (darkened next frame, tighter, slow noise) + **outer WHITE ragged/torn layer** (wider, faster noise). 2 layers moving at different speeds
+- Pagani edit (Nov 2026): user sent a Drive zip (gdown works; strip __MACOSX). Clips = YouTube 1080p downloads (filmed in 4K). Landscape → 1920x1080 output, no crop
+- Close-ups that fill the frame (carbon panels, exhaust, headlights) = **hard cut, no cutout transition**. Only do preview/aura into shots where the car/wheel is a separable object, and check every cutout by eye
+- Bugs fixed: the landscape crop must only run for VERTICAL sources (it loaded bria in-process → OOM). `"aura" in flags` matched "auratr" → use `.split()`. Do cutouts in a pre-pass before loading all frames
+- Rev can come from another clip's audio: shot extra `{"rev_src":..., "rev_start":...}` (used the in-car V12 pull from the review at 484s under a no-people exterior shot)

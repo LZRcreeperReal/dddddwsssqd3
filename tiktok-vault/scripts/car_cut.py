@@ -24,9 +24,11 @@ def car_alpha_batch(imgs, refine=True):
                     td, td + "/c", "bria-rmbg"], check=True)
     out = []
     for k, (im, m) in enumerate(zip(imgs, ms)):
-        if m.max() == 0:
-            out.append(m); continue
+        if m.max() == 0:  # detector found no car (extreme close-up) -> salient cut only
+            m = np.ones(im.shape[:2], np.float32)
         region = cv2.dilate((m > .3).astype(np.uint8), np.ones((25, 25), np.uint8)).astype(np.float32)
+        if (m > .5).mean() > .45:  # close-up: the car fills the frame -> trust the salient cut (wheel, exhaust...)
+            region = np.ones_like(region)
         a = cv2.imread(f"{td}/c/{k:04d}.png", cv2.IMREAD_UNCHANGED)[..., 3].astype(np.float32) / 255
         a = a * cv2.GaussianBlur(region, (0, 0), 4)
         if a.sum() < .3 * (m > .5).sum():

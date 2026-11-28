@@ -34,8 +34,18 @@ def subject_cy(src, t):
     return float((ys.min() + ys.max()) / 2 / 960) if len(ys) else 0.5
 
 
+_dims = {}
+def src_dims(src):
+    if src not in _dims:
+        o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
+                            "-of", "csv=p=0", src], capture_output=True, text=True).stdout.strip().split(",")
+        _dims[src] = (int(o[0]), int(o[1]))
+    return _dims[src]
+
+
 def grab(src, start, dur, grade=True, cy=None):
-    if W > H:  # landscape crop out of a vertical clip, band centred on the car
+    sw_, sh_ = src_dims(src)
+    if W > H and sh_ > sw_:  # landscape output from a VERTICAL clip: crop a band centred on the car
         cy = subject_cy(src, start + dur / 2) if cy is None else cy
         geo = f"scale={W}:-2:flags=lanczos,crop={W}:{H}:0:'min(max(ih*{cy:.3f}-{H}/2,0),ih-{H})'"
     else:
@@ -79,20 +89,34 @@ def radial_blur(img, amount):
 
 # ---------------- build shots ----------------
 intro = cfg["intro_dur"]
+# ---- pre-pass: car cutouts first (cutout models need ~9GB, so do them before holding every frame in RAM)
+_need = []
+for src, start, beats, flags, *_x in cfg["shots"]:
+    if "preview" in flags or "auratr" in flags.split():
+        key = f"{os.path.basename(src)}_{start:.2f}"
+        if not os.path.exists(f"{CACHE}/car_{key}.png"):
+            _need.append((src, start, key))
+if _need:
+    from car_cut import car_alpha_batch
+    _imgs = [grab(src, start, 1.0 / FPS, grade=True)[0] for src, start, key in _need]
+    for (src, start, key), al in zip(_need, car_alpha_batch(_imgs)):
+        cv2.imwrite(f"{CACHE}/car_{key}.png", (al * 255).astype(np.uint8))
+    del _imgs
+
 shots = []  # dict(frames, t0, t1, flags, alpha_for_transition)
 t = 0.0
-for k, (src, start, beats, flags) in enumerate(cfg["shots"]):
+for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
     dur = beats * BEAT if beats > 0 else -beats  # negative beats = seconds
     t1 = t + dur
     pre = T_INK if "ink" in flags else 0.0
     cy = cfg.get("cy", {}).get(str(k))
     jump = "jump" in flags.split()
     extra = cfg.get("jump_skip", 0.8) * (dur / BEAT + 2) if jump else 0.0
-    fr = grab(src, start - pre, pre + (round(t1 * FPS) - round(t * FPS)) / FPS + extra, grade="aura" not in flags, cy=cy)
+    fr = grab(src, start - pre, pre + (round(t1 * FPS) - round(t * FPS)) / FPS + extra, grade="aura" not in flags.split(), cy=cy)
     a = None
     if "ink" in flags:
         a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
-    if "preview" in flags:
+    if "preview" in flags or "auratr" in flags.split():
         a = (fr[0], f"{os.path.basename(src)}_{start:.2f}")
     shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump))
     t = t1
@@ -117,6 +141,23 @@ logo_rgb, logo_a = cv2.resize(lg, (LS, LS), interpolation=cv2.INTER_AREA), cv2.r
 L_IN, L_OUT = cfg.get("logo_in", 0.5), cfg.get("logo_out", 2.1)
 
 noise_lo = [smooth_noise(90, s) for s in range(3)]
+# aura transition (user's version): 2 boiling layers at different speeds, outer WHITE, inner BLACK (tinier)
+_aw = [smooth_noise(14, 100 + s) for s in range(6)]   # outer layer noise keys (fast)
+_ab = [smooth_noise(22, 200 + s) for s in range(6)]   # inner layer noise keys (slow)
+_ah = [smooth_noise(5, 300 + s) for s in range(6)]    # fine jagged detail
+
+
+def _key(keys, t, speed):
+    x = t * speed; i = int(x); f = x - i
+    return keys[i % len(keys)] * (1 - f) + keys[(i + 1) % len(keys)] * f
+
+
+def hblur(img, k):
+    k = int(k) | 1
+    return img if k < 3 else cv2.blur(img, (k, 1))
+
+
+T_AUR = cfg.get("t_auratr", BEAT)
 noise_hi = smooth_noise(6, 11)
 
 
@@ -168,6 +209,35 @@ for fi in range(NF):
         img = img + (1 - img) * glow
         img = img * (1 - A[..., None]) + obj * A[..., None]
 
+    if nxt is not None and "auratr" in nxt["flags"].split() and tt >= nxt["t0"] - T_AUR:
+        lt2 = tt - (nxt["t0"] - T_AUR); p = lt2 / T_AUR
+        n0 = nxt["fr"][0].astype(np.float32) / 255
+        A = nxt["a"]
+        dist = cv2.distanceTransform((A < .5).astype(np.uint8), cv2.DIST_L2, 5)
+        tb = np.floor(lt2 * FPS / 2) * 2 / FPS  # boil every 2 frames (capcut feel)
+        nw, nb, nh = _key(_aw, tb, 9.0), _key(_ab, tb, 4.0), _key(_ah, tb, 12.0)
+        R1, R2 = W * cfg.get("aura_outer", .05), W * cfg.get("aura_inner", .028)
+        outer = (dist < R1 * (0.35 + 1.1 * nw) * (0.75 + 0.5 * nh)).astype(np.float32)
+        inner = (dist < R2 * (0.4 + 1.0 * nb) * (0.8 + 0.4 * nh)).astype(np.float32)
+        outer *= (nh > .3) | (dist < R2)  # torn, patchy white fringe
+        st = np.ones_like(img)  # sticker: white layer, black layer on top, car on top
+        st = st * (1 - inner[..., None]) + (n0 * 0.18) * inner[..., None]
+        st = st * (1 - A[..., None]) + n0 * A[..., None]
+        sa = np.clip(np.maximum(np.maximum(outer, inner), A), 0, 1)
+        e_in, e_out = cfg.get("aura_in", 0.16), cfg.get("aura_out", 0.18)
+        if p < e_in:  # slides in fast with motion blur
+            q = 1 - p / e_in; dx = int(W * .35 * q * q)
+            M = np.float32([[1, 0, dx], [0, 1, 0]])
+            st, sa = cv2.warpAffine(st, M, (W, H)), cv2.warpAffine(sa, M, (W, H))
+            kb = 8 + 140 * q
+            st, sa = hblur(st * sa[..., None], kb), hblur(sa, kb)
+            st = st / np.maximum(sa[..., None], 1e-3)
+        elif p > 1 - e_out:  # smears out into the cut
+            q = (p - (1 - e_out)) / e_out; kb = 10 + 160 * q
+            st, sa = hblur(st * sa[..., None], kb), hblur(sa, kb) * (1 - .35 * q)
+            st = st / np.maximum(sa[..., None], 1e-3)
+        img = img * (1 - sa[..., None]) + st * sa[..., None]
+
     # ---- incoming hit: optional zoom punch / shake / beat pulse (off = clean full frame like the refs)
     if tt >= intro - 1e-6 and (cfg.get("zoom", False) or cfg.get("shake", False)):
         z = 1.0
@@ -212,9 +282,10 @@ fc = (f"[1:a]atrim=0:{DUR},asetpts=PTS-STARTPTS,"
       f"volume='{cfg.get('song_gain', 1.0)}*if({duck},{cfg.get('rev_duck', .55)},1)':eval=frame[s0];")
 mixes = ["[s0]"]
 for j, (sh, c) in enumerate(revs):  # car audio keeps playing under the next cuts, loud
-    rs = c[1] + cfg.get("rev_offset", 0.0)
-    inputs += ["-ss", f"{rs:.3f}", "-t", f"{rd:.3f}", "-i", c[0]]
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{rs:.3f}", "-t", f"{rd:.3f}", "-i", c[0], "-vn", "-ac", "1",
+    extra = c[4] if len(c) > 4 else {}
+    rsrc = extra.get("rev_src", c[0]); rs = extra.get("rev_start", c[1] + cfg.get("rev_offset", 0.0))
+    inputs += ["-ss", f"{rs:.3f}", "-t", f"{rd:.3f}", "-i", rsrc]
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{rs:.3f}", "-t", f"{rd:.3f}", "-i", rsrc, "-vn", "-ac", "1",
                           "-ar", "22050", "-af", "highpass=f=30", "-f", "f32le", "-"], capture_output=True).stdout
     x = np.frombuffer(raw, np.float32)
     rms_db = 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9)
