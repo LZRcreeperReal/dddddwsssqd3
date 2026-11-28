@@ -69,9 +69,9 @@ def grab(src, start, dur, grade=True, cy=None):
     while len(a) > 2 and np.abs(a[0].astype(np.int16) - a[1]).mean() < 0.4:  # drop held first frames (no hold on the cut)
         a = a[1:]
     n = int(round(dur * FPS))
-    if len(a) < n:
-        a = np.concatenate([a, np.repeat(a[-1:], n - len(a), 0)])
-    return a[:n]
+    if len(a) < n + 3:
+        a = np.concatenate([a, np.repeat(a[-1:], n + 3 - len(a), 0)])
+    return a[:n + 3]  # a few spare frames: frame index rounding must never hold the last frame
 
 
 def cutout(img_u8, key, size=None):
