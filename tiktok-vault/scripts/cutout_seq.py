@@ -20,7 +20,12 @@ def biggest(alpha):
 if __name__ == "__main__":
     src, dst = sys.argv[1], sys.argv[2]
     os.makedirs(dst, exist_ok=True)
-    s = new_session(sys.argv[3] if len(sys.argv) > 3 else "isnet-general-use")
+    import onnxruntime as ort
+    so = ort.SessionOptions()
+    so.enable_cpu_mem_arena = False  # bria otherwise grows past the memory limit
+    so.enable_mem_pattern = False
+    so.intra_op_num_threads = 4
+    s = new_session(sys.argv[3] if len(sys.argv) > 3 else "isnet-general-use", sess_opts=so)
     for f in sorted(glob.glob(src + "/*.png")):
         im = np.array(remove(Image.open(f), session=s))
         im[..., 3] = biggest(im[..., 3])

@@ -50,19 +50,13 @@ def grab(src, start, dur, grade=True, cy=None):
     return a[:n]
 
 
-_sess = None
 def cutout(img_u8, key, size=None):
-    """alpha (float 0-1) of the main subject, cached"""
-    global _sess
-    fn = f"{CACHE}/{key}.png"
+    """alpha (0-1) of ONLY the main car (detector + refine), cached"""
+    fn = f"{CACHE}/car_{key}.png"
     if not os.path.exists(fn):
-        from rembg import new_session, remove
-        from PIL import Image
-        _sess = _sess or new_session(cfg.get("cut_model", "isnet-general-use"))
-        from cutout_seq import biggest
-        im = np.array(remove(Image.fromarray(img_u8), session=_sess)); im[..., 3] = biggest(im[..., 3])
-        Image.fromarray(im).save(fn)
-    a = cv2.imread(fn, cv2.IMREAD_UNCHANGED)[..., 3].astype(np.float32) / 255
+        from car_cut import car_alpha
+        cv2.imwrite(fn, (car_alpha(img_u8) * 255).astype(np.uint8))
+    a = cv2.imread(fn, cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255
     return cv2.resize(a, size or (W, H))
 
 
@@ -97,13 +91,22 @@ for k, (src, start, beats, flags) in enumerate(cfg["shots"]):
     fr = grab(src, start - pre, pre + (round(t1 * FPS) - round(t * FPS)) / FPS + extra, grade="aura" not in flags, cy=cy)
     a = None
     if "ink" in flags:
-        a = cutout(fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
+        a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
     if "preview" in flags:
-        a = cutout(fr[0], f"{os.path.basename(src)}_{start:.2f}")
+        a = (fr[0], f"{os.path.basename(src)}_{start:.2f}")
     shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump))
     t = t1
 DUR = t
 NF = int(round(DUR * FPS))
+# cut out the cars in one batch (detector pass, then refine pass -> fits in memory)
+todo = [sh for sh in shots if sh["a"] is not None and not os.path.exists(f"{CACHE}/car_{sh['a'][1]}.png")]
+if todo:
+    from car_cut import car_alpha_batch
+    for sh, al in zip(todo, car_alpha_batch([sh["a"][0] for sh in todo])):
+        cv2.imwrite(f"{CACHE}/car_{sh['a'][1]}.png", (al * 255).astype(np.uint8))
+for sh in shots:
+    if sh["a"] is not None:
+        sh["a"] = cutout(sh["a"][0], sh["a"][1])
 
 # logo
 logo = cv2.cvtColor(cv2.imread(cfg["logo"]), cv2.COLOR_BGR2RGB).astype(np.float32) / 255

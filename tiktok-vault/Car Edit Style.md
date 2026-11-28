@@ -9,6 +9,7 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - **Aura is per-video**: the user said forget it for the hypercars edit. Ask/decide per edit, not by default
 - **Format: RAW full frame.** NO cropping or zooming of clips. A landscape crop out of vertical clips = zoomed in and rejected ("they aren't raw", bad tracking). Vertical clips → vertical 1080x1920 output. Only make landscape if the source footage is landscape
 - **Clip change every OTHER beat** after the drop. On the in-between beat comes the user's **"flash transition"** = the preview: the next clip's car is cut out, pops in **pure white** over the current shot, fades back to its real tone over 1 beat, then the clip cuts in (`preview` flag on every post-drop shot, `t_preview` = 1 beat). NOT a full-screen white flash
+- **Source quality ceiling**: TikTok clips are compressed; YouTube downloads are bot-blocked here; Pexels/Pixabay 403; Mixkit/Coverr only have generic or CGI cars. Real 4K raw = the user has to send clips themselves
 - **RAW = no upscaling.** TikTok "1080p" spotting clips are often upscaled 720p (soft). Measure with `scripts/detail.py` (bounce through half-res: higher = more real detail). Native 720p clips scored 7–10.7 vs ~6 for the "1080p" ones. Use the sharpest native clips and **output at the source res** (720x1280 = same as the user's 1280x720 example). Never scale up
 - **Beat sync**: never trust librosa's tempo alone. Fit the grid with least squares on the strong onsets after the drop (tempo + phase), then check the residuals (±8ms) and verify the rendered cuts/flashes against the grid. User sound (Brant•editzzzz™ "Original Sound") = drop 4.4047s, 170.165 BPM, loops at ~11.3s
 - **Max quality**: x264 crf 10 preset slower, high profile, tune film, 320k AAC, no scaling
@@ -23,7 +24,8 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 ## Transitions copied from the user's edit (`car_edit2.py`)
 - **ink** (aura transition): the next shot's car is revealed through a growing ragged ink mask (distance from the car's cutout + noise), with a white torn fringe on the mask edge, then a radial zoom-blur whip lands on the beat
 - **preview** (the user's last 2 transitions): the next shot's subject is cut out and fades in over the current shot as a glowing white silhouette, settles to real tone, then hard cut. The edit ends with a fade to black
-- Cutouts: `scripts/cutout_seq.py` keeps the biggest blob only. `bria-rmbg` is much more accurate than isnet but ~10s/frame on CPU. Pick aura shots with ONE car and nothing in the foreground
+- **Cutouts must be ONLY the car**: `scripts/car_cut.py` = Mask R-CNN (COCO car) picks the main car, then bria-rmbg refines the edges inside that region. Each model runs in its own process (bria peaks ~8.5–9.3GB, OOM if combined); ORT arena disabled in cutout_seq.
+- Old cutouts: `scripts/cutout_seq.py` keeps the biggest blob only. `bria-rmbg` is much more accurate than isnet but ~10s/frame on CPU. Pick aura shots with ONE car and nothing in the foreground
 
 ## Pipeline (`scripts/car_edit.py` + json config)
 0. User sends the song as a screen recording of the TikTok sound page: pull the audio, find where it loops (TikTok previews loop) and where the drop is (low-band energy jump)
