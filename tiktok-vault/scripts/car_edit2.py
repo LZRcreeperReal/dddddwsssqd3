@@ -288,7 +288,7 @@ for fi in range(NF):
         Pa = A + ia * (1 - A)
         acc = np.zeros_like(P); acca = np.zeros_like(Pa); n = cfg.get("kf_blur_samples", 8)
         for j in range(n):  # motion blur over one frame of shutter
-            p = np.clip((t_in + (j / n - .5) / FPS) / T_KF, 0, 1)
+            p = np.clip((t_in + ((j + .5) / n - .5) / FPS) / T_KF, 0, 1)
             dxw, dyh, sc = _kf_at(p)
             cx, cy = K["c"]
             M = np.float32([[sc, 0, (1 - sc) * cx + dxw * W], [0, sc, (1 - sc) * cy + dyh * H]])
