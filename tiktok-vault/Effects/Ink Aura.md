@@ -47,3 +47,5 @@ Ink density field: each frame it's advected by a smooth noise flow plus an outwa
 - Free car photos: Openverse `?q=drift car&license=cc0,pdm,by`.
 - v5 (current): user wants it **filled fully inside** (center cuts now default 0) plus **layered tinier auras inside in different colors**. Added `--layers`. Every layer gets the same swirl, and inner layers get more ragged edges. Otherwise a small inner layer turns into a thin uniform rim (= outline, which the user hates). Inner spread ≥ .45. Default look: red .1 / purple .7 / pink .45.
 - Moving clip: cut out each frame with rembg `isnet-general-use` (~1s/frame CPU), then `--sticker "dir/%04d.png"`. Pick shots with ONE isolated car, or the cutout grabs background cars too.
+- Per-layer speed: `--layers "#ffffff:1:1,#000000:.6:1.8"` = the user's white outer + faster, tinier black inner aura (Pagani example, Nov 2026)
+- **Speed**: user hates waiting. bria per frame (~10s/frame) is too slow for whole clips. For aura clips use Mask R-CNN masks + isnet refine (~1s/frame). Save bria for single transition frames
