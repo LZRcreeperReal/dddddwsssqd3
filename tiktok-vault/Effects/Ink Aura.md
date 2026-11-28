@@ -49,3 +49,8 @@ Ink density field: each frame it's advected by a smooth noise flow plus an outwa
 - Moving clip: cut out each frame with rembg `isnet-general-use` (~1s/frame CPU), then `--sticker "dir/%04d.png"`. Pick shots with ONE isolated car, or the cutout grabs background cars too.
 - Per-layer speed: `--layers "#ffffff:1:1,#000000:.6:1.8"` = the user's white outer + faster, tinier black inner aura (Pagani example, Nov 2026)
 - **Speed**: user hates waiting. bria per frame (~10s/frame) is too slow for whole clips. For aura clips use Mask R-CNN masks + isnet refine (~1s/frame). Save bria for single transition frames
+
+## v6 = INK BLEED (`scripts/inkbleed.py`), the real copy of the user's bike edit
+- User: the aura.py versions "look like fire". The ref (CapCut Medusa Ink) is **flat solid ink patches** (purple fill) that bleed along the subject's **outline AND its own body lines** (mostly ON the subject, a little outside), each patch with a **thin light inner edge + thin red outer edge**. No glow, no gradient, no smoke. Small jagged edges, gaps between patches so the subject still shows, boils every 2 frames, grows in fast
+- The user's 2-color look was 2 stacked overlays (purple layer, then an orange/yellow one): `--layers "fill/inner/outer:size:speed,..."`
+- Good settings on a 1080p car: `--reach 9 --inside 8 --cover 0.5 --edge 2.2` (default single purple layer)
