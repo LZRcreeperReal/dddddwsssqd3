@@ -34,3 +34,11 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 3. Aura shots: extract greyscale clip → rembg per frame → `aura.py --layers ...`
 4. `car_edit.py cfg.json`: song + bpm + drop time, intro clip, logo, shots `[src, start, beats, "aura"|""]`
 - Watch for burned-in text in source clips (captions, "KOENIGSEGG ASMR") and start the shot after it
+
+## Feedback on v7 (hypercars)
+- Clean, but **felt random and not cool**. Every shot needs a cool part of the car in frame (front, wheels, rear lights, exhaust, side profile up close), picked on purpose and not just "car somewhere in frame"
+- **Cutouts must be perfect.** Check every cutout frame by eye and fix bad ones (refine masks, pick frames where the car is clear)
+- **Only use the clips the user sends** when they send them. No random filler
+- Aura transition is OK again, but **copy the user's version exactly**: 2 layered auras moving at different speeds, one a bit smaller/inside, **white + black multicolor** (like their edit), not red/purple
+- Keep the H7 logo intro
+- Uploads over ~30MB fail in the app: ask for a share link (Google Drive "anyone with link", Dropbox `?dl=1`) or trimmed/split clips
