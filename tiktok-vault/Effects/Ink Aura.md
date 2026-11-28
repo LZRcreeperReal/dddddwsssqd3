@@ -63,3 +63,8 @@ Studied at pixel level against the user's bike edit (tested on the same bike fra
 - **White veins = warped contour lines running parallel to the edges** (lightning look) + a few noise ridges
 - Re-boils every frame, grows in ~2 frames. Presets: purple (default), orange (user's 2nd layer). `--reach` 1.35 for cars (solid shapes need more spread than a thin bike)
 - REJECTED looks: soft smoke/glow (aura.py = "looks like fire"), flat blobs ON the subject with outline only (inkbleed.py = "not an ink bleed")
+
+## THE user's ink = their Koenigsegg car edit (first TikTok link, 13.2s / 14.5s / 15.3s), `medusa.py --mono --reach 2.0`
+- When the user says "my ink bleed / aura", they mean **the B&W one from their Koenigsegg edit**, NOT the purple bike one
+- Look: **black ink blobs broken up tight against the car** + a **thick white/grey CLOUDY ink band** outside it (cauliflower / smoke-cloud edges with fine detail, grey shading inside the white, black specks). Uneven thickness, behind the car. In the edit it pops in as a transition (slide-in blur → boil → smear out = `auratr` timing)
+- Compare against `tt/1.mp4` frame 14.5 (black Jesko over white car) side by side before sending

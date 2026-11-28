@@ -43,6 +43,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bg", required=True); ap.add_argument("--sticker", required=True); ap.add_argument("--out", required=True)
     ap.add_argument("--preset", default="purple", choices=PRESETS)
+    ap.add_argument("--mono", action="store_true",
+                    help="user's B&W car-edit look: black ink hugging the car, white cloudy ink outside, soft smudged edges")
     ap.add_argument("--colors", help="custom 5 band colours hex high->low, comma separated")
     ap.add_argument("--reach", type=float, default=1.0, help="how far the ink spreads (1 = like the ref)")
     ap.add_argument("--speed", type=float, default=1.0, help="boil speed")
@@ -63,6 +65,8 @@ def main():
     wx, wy = Anim(sh, sw, 70 * ks, a.seed + 1), Anim(sh, sw, 70 * ks, a.seed + 2)
     body = Anim(sh, sw, 45 * ks, a.seed + 3)
     ridge_n = Anim(sh, sw, 60 * ks, a.seed + 4, oct_=2)
+    fine_n = Anim(sh, sw, 16 * ks, a.seed + 5, oct_=4)
+    micro_n = Anim(sh, sw, 5 * ks, a.seed + 6, oct_=2)
     gx, gy = np.meshgrid(np.arange(sw, dtype=np.float32), np.arange(sh, dtype=np.float32))
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                             "-r", str(fps), "-i", "-", "-i", a.bg, "-map", "0:v", "-map", "1:a?", "-c:v", "libx264",
@@ -97,9 +101,27 @@ def main():
             halo = ((cl < .13) | (ridge > .86)) & (v > .26)
             idx[halo] = 1                        # lavender around veins
             idx[vein] = 0                        # white vein
-            ink = (idx >= 0).astype(np.float32)
-            col = cols[np.clip(idx, 0, len(cols) - 1)]
-            col = cv2.resize(col, (W, H), interpolation=cv2.INTER_NEAREST)
+            if a.mono:  # B&W car-edit version: black core band, white cloud band outside, smudged edges
+                fn = fine_n.at(tt * 1.5)
+                Rm = 42 * ks * a.reach * (0.15 + 1.5 * b) * g + 1e-3  # very uneven thickness
+                vm = 1 - d / Rm + (fn - .5) * .55 + (micro_n.at(tt * 2) - .5) * .3   # cauliflower / cloud edge
+                shade = .62 + .38 * np.clip((ridge_n.at(tt) - .25) * 2, 0, 1)   # cloudy grey shading
+                grey = np.full(v.shape, -1, np.float32)
+                cloud = vm > 0.0
+                grey[cloud] = shade[cloud]                                    # white/grey cloud ink
+                sp = cloud & (vm < .55) & (fn < .25)
+                grey[sp] = .06                                                # black specks in the white
+                blk = (vm > .5) & (body.at(tt * 1.7 + 3) > .45)               # broken black blobs at the car
+                grey[blk] = .04
+                grey[blk & (fn > .8)] = .85                                   # white breaking into the black
+                ink = (grey >= 0).astype(np.float32)
+                col = np.repeat(np.clip(grey, 0, 1)[..., None], 3, 2)
+                col = cv2.GaussianBlur(col, (0, 0), .7); ink = cv2.GaussianBlur(ink, (0, 0), .7)
+                col = col / np.maximum(ink[..., None], 1e-3)
+            else:
+                ink = (idx >= 0).astype(np.float32)
+                col = cols[np.clip(idx, 0, len(cols) - 1)]
+            col = cv2.resize(col, (W, H), interpolation=cv2.INTER_LINEAR if a.mono else cv2.INTER_NEAREST)
             ink = cv2.resize(ink, (W, H), interpolation=cv2.INTER_LINEAR)
             ink = cv2.GaussianBlur(ink, (0, 0), .6)[..., None]
             out = out * (1 - ink) + col * ink
