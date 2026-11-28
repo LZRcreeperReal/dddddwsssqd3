@@ -52,3 +52,6 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - Rev can come from another clip's audio: shot extra `{"rev_src":..., "rev_start":...}` (used the in-car V12 pull from the review at 484s under a no-people exterior shot)
 - Nov 2026: user said "just stitch raw clips, no transitions or flashes": plain hard cuts every other beat, no preview/aura/flash, no sharpening (`sharp: null`). Logo, intro jump cuts and rev kept. Sent color + B&W versions
 - Check each shot window for cuts inside the SOURCE clip (cinematic videos cut fast). Pick spans inside one source shot
+- Cuts go on the HEAVY beats (kick). For the Brant sound, kicks after the drop are on the ODD beats (k=0,3,5,7,...), so cut there. Measure per-beat kick energy (<120Hz) and don't assume even beats
+- Jump cuts must visibly move: use fast-moving rolling shots, per-shot `jump_skip` (1.1 on slower rolling shots), never let a jump run into a source shot's black fade-out (the code warns on frame run-out)
+- **24fps sources → minterpolate to 30fps** (plain fps= repeats every 4th frame = stutter that looks like freezing)

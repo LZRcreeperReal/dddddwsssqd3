@@ -34,6 +34,15 @@ def subject_cy(src, t):
     return float((ys.min() + ys.max()) / 2 / 960) if len(ys) else 0.5
 
 
+_fps = {}
+def _src_fps(src):
+    if src not in _fps:
+        o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=r_frame_rate",
+                            "-of", "csv=p=0", src], capture_output=True, text=True).stdout.strip()
+        n, d = o.split("/"); _fps[src] = float(n) / float(d)
+    return _fps[src]
+
+
 _dims = {}
 def src_dims(src):
     if src not in _dims:
@@ -50,7 +59,10 @@ def grab(src, start, dur, grade=True, cy=None):
         geo = f"scale={W}:-2:flags=lanczos,crop={W}:{H}:0:'min(max(ih*{cy:.3f}-{H}/2,0),ih-{H})'"
     else:
         geo = f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}"
-    vf = f"fps={FPS},{geo},{SHARP}" + ("," + GRADE if grade else "")
+    rate = _src_fps(src)
+    # 24fps sources: motion-interpolate to 30 (plain fps= repeats every 4th frame = visible stutter/freeze)
+    tfps = f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" if abs(rate - FPS) > 1.5 and rate < FPS else f"fps={FPS}"
+    vf = f"{tfps},{geo},{SHARP}" + ("," + GRADE if grade else "")
     p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(start, 0):.3f}", "-i", src, "-t", f"{dur + .3:.3f}",
                         "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True)
     a = np.frombuffer(p.stdout, np.uint8).reshape(-1, H, W, 3)
@@ -111,14 +123,15 @@ for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
     pre = T_INK if "ink" in flags else 0.0
     cy = cfg.get("cy", {}).get(str(k))
     jump = "jump" in flags.split()
-    extra = cfg.get("jump_skip", 0.8) * (dur / BEAT + 2) if jump else 0.0
+    jskip = (_x[0].get("jump_skip") if _x and isinstance(_x[0], dict) else None) or cfg.get("jump_skip", 0.8)
+    extra = jskip * (dur / BEAT + 2) if jump else 0.0
     fr = grab(src, start - pre, pre + (round(t1 * FPS) - round(t * FPS)) / FPS + extra, grade="aura" not in flags.split(), cy=cy)
     a = None
     if "ink" in flags:
         a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
     if "preview" in flags or "auratr" in flags.split():
         a = (fr[0], f"{os.path.basename(src)}_{start:.2f}")
-    shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump))
+    shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump, jskip=jskip))
     t = t1
 DUR = t
 NF = int(round(DUR * FPS))
@@ -168,8 +181,10 @@ def frame_of(s, tt):
     st = tt - s["t0"] + s["pre"]
     if s.get("jump"):  # jump cut: on every song beat the clip skips ahead jump_skip seconds
         nb = int(np.floor((tt - BEAT0) / BEAT + 1e-6)) - int(np.floor((s["t0"] - BEAT0) / BEAT + 1e-6))
-        st += cfg.get("jump_skip", 0.8) * max(nb, 0)
+        st += s.get("jskip", cfg.get("jump_skip", 0.8)) * max(nb, 0)
     i = int(round(st * FPS))
+    if i >= len(s["fr"]) + 1:
+        print(f"WARNING freeze: shot at {s['t0']:.2f}s ran out of frames ({i}/{len(s['fr'])})")
     return s["fr"][min(max(i, 0), len(s["fr"]) - 1)].astype(np.float32) / 255
 
 
