@@ -54,3 +54,12 @@ Ink density field: each frame it's advected by a smooth noise flow plus an outwa
 - User: the aura.py versions "look like fire". The ref (CapCut Medusa Ink) is **flat solid ink patches** (purple fill) that bleed along the subject's **outline AND its own body lines** (mostly ON the subject, a little outside), each patch with a **thin light inner edge + thin red outer edge**. No glow, no gradient, no smoke. Small jagged edges, gaps between patches so the subject still shows, boils every 2 frames, grows in fast
 - The user's 2-color look was 2 stacked overlays (purple layer, then an orange/yellow one): `--layers "fill/inner/outer:size:speed,..."`
 - Good settings on a 1080p car: `--reach 9 --inside 8 --cover 0.5 --edge 2.2` (default single purple layer)
+
+## v7 = MEDUSA INK (`scripts/medusa.py`), the EXACT copy (user approved direction after rejecting inkbleed.py)
+Studied at pixel level against the user's bike edit (tested on the same bike frame side by side):
+- Ink is **BEHIND** the subject (cutout stays on top), in a band hugging the edges, incl. holes (inside wheels, between tubes)
+- Field = distance outward from the silhouette, noise-warped, with variable reach (0 = gaps)
+- **Hard colour bands**: white veins → lavender halo → blue-purple fill (98,62,232) → thin magenta → red/orange rim. NO glow/gradient
+- **White veins = warped contour lines running parallel to the edges** (lightning look) + a few noise ridges
+- Re-boils every frame, grows in ~2 frames. Presets: purple (default), orange (user's 2nd layer). `--reach` 1.35 for cars (solid shapes need more spread than a thin bike)
+- REJECTED looks: soft smoke/glow (aura.py = "looks like fire"), flat blobs ON the subject with outline only (inkbleed.py = "not an ink bleed")
