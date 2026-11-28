@@ -50,3 +50,5 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - Close-ups that fill the frame (carbon panels, exhaust, headlights) = **hard cut, no cutout transition**. Only do preview/aura into shots where the car/wheel is a separable object, and check every cutout by eye
 - Bugs fixed: the landscape crop must only run for VERTICAL sources (it loaded bria in-process → OOM). `"aura" in flags` matched "auratr" → use `.split()`. Do cutouts in a pre-pass before loading all frames
 - Rev can come from another clip's audio: shot extra `{"rev_src":..., "rev_start":...}` (used the in-car V12 pull from the review at 484s under a no-people exterior shot)
+- Nov 2026: user said "just stitch raw clips, no transitions or flashes": plain hard cuts every other beat, no preview/aura/flash, no sharpening (`sharp: null`). Logo, intro jump cuts and rev kept. Sent color + B&W versions
+- Check each shot window for cuts inside the SOURCE clip (cinematic videos cut fast). Pick spans inside one source shot

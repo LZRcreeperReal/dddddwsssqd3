@@ -17,7 +17,7 @@ W, H = cfg.get("size", [1080, 1920])
 FPS = 30
 BEAT = 60 / cfg["bpm"]
 GRADE = cfg.get("grade", "hue=s=0,curves=preset=medium_contrast")
-SHARP = "unsharp=5:5:0.45:3:3:0"
+SHARP = cfg.get("sharp", "unsharp=5:5:0.45:3:3:0")
 T_INK, T_PRE = cfg.get("t_ink", 0.42), cfg.get("t_preview", 0.45)
 CACHE = cfg.get("cache", os.path.dirname(os.path.abspath(cfg["out"])) + "/cache")
 os.makedirs(CACHE, exist_ok=True)
