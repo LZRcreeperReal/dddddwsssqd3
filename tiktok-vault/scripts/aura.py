@@ -74,7 +74,7 @@ def main():
     ap.add_argument("--sticker", required=True, help="transparent png or alpha video")
     ap.add_argument("--out", required=True)
     ap.add_argument("--color", default="#ff1a1a", help="ink color hex. comma list = custom tones dark->bright")
-    ap.add_argument("--layers", help="stacked colors outer->inner as color:spread, e.g. '#ff1a1a:1,#8a2be2:.55,#fff:.25'")
+    ap.add_argument("--layers", help="stacked colors outer->inner as color:spread, e.g. '#ff1a1a:1,#8a2be2:.55,#fff:.25', optional :speed e.g. '#fff:1:1,#000:.6:1.8'")
     ap.add_argument("--spread", type=float, default=1.0, help="how far the ink bleeds out")
     ap.add_argument("--flow", type=float, default=1.0, help="how much the ink swirls/curls")
     ap.add_argument("--bleed", type=float, default=1.0, help="fuzzy fibrous edges (0 = clean)")
@@ -112,16 +112,17 @@ def main():
 
     class Layer:
         """one ink layer. outer layers spread far, inner ones hug the shape -> stacked colors"""
-        def __init__(self, color, spread, seed):
+        def __init__(self, color, spread, seed, speed=1.0):
             r = np.random.default_rng(seed)
-            self.vx, self.vy = (Noise(sh, sw, r, scales=(20, 40, 80), key_every=10) for _ in range(2))
+            ke = max(2, int(round(10 / speed)))  # higher speed = noise keys change faster = faster boil/swirl
+            self.vx, self.vy = (Noise(sh, sw, r, scales=(20, 40, 80), key_every=ke) for _ in range(2))
             self.fine = Noise(sh, sw, r, scales=(2, 4, 8, 16), key_every=3)
             self.hole = Noise(sh, sw, r, scales=(8, 16, 32), key_every=6)
             self.bolt = Noise(sh, sw, r, scales=(3, 6, 12, 40))
             self.tones = make_tones(color)
             self.spread = spread
             self.decay = 0.86 + 0.10 * min(spread * a.spread, 1.6) / 1.6 * 1.0
-            self.swirl = 3.0 * sc * a.flow  # same swirl for all layers so inner ones stay ragged (no rim)
+            self.swirl = 3.0 * sc * a.flow * speed ** .5  # same base swirl for all layers so inner ones stay ragged (no rim)
             self.push = 1.4 * sc * a.spread * spread
             self.D = np.zeros((sh, sw), np.float32)
             self.rgb = None
@@ -154,10 +155,13 @@ def main():
             return col, cov
 
     if a.layers:  # "#ff0000:1,#8a2be2:.55,#ffffff:.25"  (outer -> inner)
-        specs = [(x.split(":")[0], float(x.split(":")[1]) if ":" in x else 1.0) for x in a.layers.split(",")]
+        specs = []
+        for x in a.layers.split(","):  # color:spread[:speed]
+            q = x.split(":")
+            specs.append((q[0], float(q[1]) if len(q) > 1 else 1.0, float(q[2]) if len(q) > 2 else 1.0))
     else:
-        specs = [(a.color.replace(",", "/"), 1.0)]
-    layers = [Layer(c, sp, a.seed + 101 * k) for k, (c, sp) in enumerate(specs)]
+        specs = [(a.color.replace(",", "/"), 1.0, 1.0)]
+    layers = [Layer(c, sp, a.seed + 101 * k, spd) for k, (c, sp, spd) in enumerate(specs)]
 
     bg_it = reader(a.bg, W, H, "rgb24", 3)
     st_it = reader(a.sticker, W, H, "rgba", 4, loop_image=is_img)
