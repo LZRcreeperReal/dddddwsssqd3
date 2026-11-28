@@ -68,3 +68,4 @@ Studied at pixel level against the user's bike edit (tested on the same bike fra
 - When the user says "my ink bleed / aura", they mean **the B&W one from their Koenigsegg edit**, NOT the purple bike one
 - Look: **black ink blobs broken up tight against the car** + a **thick white/grey CLOUDY ink band** outside it (cauliflower / smoke-cloud edges with fine detail, grey shading inside the white, black specks). Uneven thickness, behind the car. In the edit it pops in as a transition (slide-in blur → boil → smear out = `auratr` timing)
 - Compare against `tt/1.mp4` frame 14.5 (black Jesko over white car) side by side before sending
+- v2 feedback: "way too bulky, not bleed, moves too fast". Now: `--mono --reach 1.0 --speed 0.35 --grow 0.7`, reach = clip((b-.38)*3.4, 0, 2.6) (gaps + long fingers), ease-out creep from the edge. Avoid a uniform ring (= outline)

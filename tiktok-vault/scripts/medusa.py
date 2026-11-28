@@ -79,11 +79,11 @@ def main():
         alpha = st[..., 3].astype(np.float32) / 255
         if a.start <= t < a.end:
             tt = (t - a.start) * 9 * a.speed
-            g = min(1.0, (t - a.start) / max(a.grow, 1e-3))
+            g = min(1.0, (t - a.start) / max(a.grow, 1e-3)); g = 1 - (1 - g) ** 2.2   # ease-out creep (bleed)
             m = cv2.resize(alpha, (sw, sh), interpolation=cv2.INTER_AREA)
             # distance outward from the duplicate's edges (ink lives in a band hugging the edges, behind the subject)
             d = cv2.distanceTransform((m < .5).astype(np.uint8), cv2.DIST_L2, 5)
-            amp = 14 * ks * a.reach
+            amp = 14 * ks * max(a.reach, 1.0) * (1.25 if a.mono else 1.0)
             dx, dy = (wx.at(tt) - .5) * 2 * amp, (wy.at(tt) - .5) * 2 * amp
             d = cv2.remap(d, gx + dx, gy + dy, cv2.INTER_LINEAR, borderValue=1e4)
             b = body.at(tt * .8)
@@ -103,7 +103,7 @@ def main():
             idx[vein] = 0                        # white vein
             if a.mono:  # B&W car-edit version: black core band, white cloud band outside, smudged edges
                 fn = fine_n.at(tt * 1.5)
-                Rm = 42 * ks * a.reach * (0.15 + 1.5 * b) * g + 1e-3  # very uneven thickness
+                Rm = 42 * ks * a.reach * np.clip((b - .38) * 3.4, 0, 2.6) * g + 1e-3  # gaps + long bleed fingers
                 vm = 1 - d / Rm + (fn - .5) * .55 + (micro_n.at(tt * 2) - .5) * .3   # cauliflower / cloud edge
                 shade = .62 + .38 * np.clip((ridge_n.at(tt) - .25) * 2, 0, 1)   # cloudy grey shading
                 grey = np.full(v.shape, -1, np.float32)
