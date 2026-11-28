@@ -55,3 +55,10 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - Cuts go on the HEAVY beats (kick). For the Brant sound, kicks after the drop are on the ODD beats (k=0,3,5,7,...), so cut there. Measure per-beat kick energy (<120Hz) and don't assume even beats
 - Jump cuts must visibly move: use fast-moving rolling shots, per-shot `jump_skip` (1.1 on slower rolling shots), never let a jump run into a source shot's black fade-out (the code warns on frame run-out)
 - **24fps sources → minterpolate to 30fps** (plain fps= repeats every 4th frame = stutter that looks like freezing)
+
+## User's EXACT CapCut transition (from their timeline screenshots, Nov 2026) = `kfink` flag in car_edit2
+- Overlay layer = the NEXT shot's car cutout with the ink (their original ink is yellow/white/black; it ends up B&W after the edit's filter, so use B&W `mono_ink`)
+- 3 keyframes: **kf1** overlay off-screen right → graph **Cubic Out** → **kf2** right of centre (~+0.16W) and bigger (~1.15x) → graph **Cubic In** → **kf3** = exactly where the car sits in the next shot (scale 1) → hard cut to the next clip on the hard beat. The fast entry and the fast end both read as motion blur
+- Used on the soft beat between every hard-beat clip change, every time a different car angle. Every post-drop shot must be a separable car angle (full car / wheel), so close-ups get dropped
+- User APPROVED the B&W ink v2 (`medusa.py --mono --reach 1.0 --speed 0.35`): "yes very good"
+- Intro jump cuts must stay inside one source scene. Find scene cuts with frame-diff (huayra_a scenes: 25.12–33.33 rolling, 41.29–45.33 rolling, 49.79–53.33 rolling). A jump that ran past 33.33 = the "broken clip" under the logo

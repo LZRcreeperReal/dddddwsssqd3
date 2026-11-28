@@ -106,7 +106,7 @@ intro = cfg["intro_dur"]
 # ---- pre-pass: car cutouts first (cutout models need ~9GB, so do them before holding every frame in RAM)
 _need = []
 for src, start, beats, flags, *_x in cfg["shots"]:
-    if "preview" in flags or "auratr" in flags.split():
+    if "preview" in flags or "auratr" in flags.split() or "kfink" in flags.split():
         key = f"{os.path.basename(src)}_{start:.2f}"
         if not os.path.exists(f"{CACHE}/car_{key}.png"):
             _need.append((src, start, key))
@@ -131,7 +131,7 @@ for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
     a = None
     if "ink" in flags:
         a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
-    if "preview" in flags or "auratr" in flags.split():
+    if "preview" in flags or "auratr" in flags.split() or "kfink" in flags.split():
         a = (fr[0], f"{os.path.basename(src)}_{start:.2f}")
     shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump, jskip=jskip))
     t = t1
@@ -173,6 +173,51 @@ def hblur(img, k):
 
 
 T_AUR = cfg.get("t_auratr", BEAT)
+
+# ---- "kfink": the user's CapCut keyframe transition (copied from their timeline screenshots)
+# overlay = next shot's car cutout + B&W medusa ink behind it. kf1 off-screen right -> (Cubic Out) -> kf2 right of
+# centre & bigger -> (Cubic In) -> kf3 = exactly where the car sits in the next shot -> hard cut on the beat.
+T_KF = cfg.get("t_kfink", BEAT)
+KF = cfg.get("kf", [[0.0, 0.80, 0.0, 1.15], [0.30, 0.15, 0.0, 1.15], [1.0, 0.0, 0.0, 1.0]])  # [p, dx/W, dy/H, scale]
+_ink = {}
+
+
+def _ink_setup():
+    from medusa import Anim
+    sw, sh = W // 2, H // 2; ks = min(W, H) / 1080 / 2
+    gx, gy = np.meshgrid(np.arange(sw, dtype=np.float32), np.arange(sh, dtype=np.float32))
+    _ink.update(sw=sw, sh=sh, ks=ks, gx=gx, gy=gy, wx=Anim(sh, sw, 70 * ks, 11), wy=Anim(sh, sw, 70 * ks, 12),
+                body=Anim(sh, sw, 45 * ks, 13), ridge=Anim(sh, sw, 60 * ks, 14, oct_=2),
+                fine=Anim(sh, sw, 16 * ks, 15, oct_=4), micro=Anim(sh, sw, 5 * ks, 16, oct_=2))
+
+
+def mono_ink(dist, tt, reach):
+    """B&W ink (approved look): black blobs at the car, white/grey cloud ink bleeding out. dist = half-res"""
+    I = _ink; ks = I["ks"]
+    amp = 14 * ks * max(reach, 1) * 1.25
+    dx, dy = (I["wx"].at(tt) - .5) * 2 * amp, (I["wy"].at(tt) - .5) * 2 * amp
+    d = cv2.remap(dist, I["gx"] + dx, I["gy"] + dy, cv2.INTER_LINEAR, borderValue=1e4)
+    b = I["body"].at(tt * .8); fn = I["fine"].at(tt * 1.5)
+    Rm = 42 * ks * reach * np.clip((b - .38) * 3.4, 0, 2.6) + 1e-3
+    vm = 1 - d / Rm + (fn - .5) * .55 + (I["micro"].at(tt * 2) - .5) * .3
+    shade = .62 + .38 * np.clip((I["ridge"].at(tt) - .25) * 2, 0, 1)
+    grey = np.full(d.shape, -1, np.float32)
+    cloud = vm > 0; grey[cloud] = shade[cloud]
+    grey[cloud & (vm < .55) & (fn < .25)] = .06
+    blk = (vm > .5) & (I["body"].at(tt * 1.7 + 3) > .45); grey[blk] = .04; grey[blk & (fn > .8)] = .85
+    ink = (grey >= 0).astype(np.float32)
+    col = cv2.GaussianBlur(np.clip(grey, 0, 1), (0, 0), .7); ink = cv2.GaussianBlur(ink, (0, 0), .7)
+    col = col / np.maximum(ink, 1e-3)
+    return cv2.resize(col, (W, H), interpolation=cv2.INTER_LINEAR), cv2.resize(ink, (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+def _kf_at(p):
+    for (p0, *a0), (p1, *a1) in zip(KF[:-1], KF[1:]):
+        if p <= p1 or (p1 == KF[-1][0]):
+            u = np.clip((p - p0) / max(p1 - p0, 1e-6), 0, 1)
+            e = 1 - (1 - u) ** 3 if p0 == KF[0][0] else u ** 3     # Cubic Out, then Cubic In
+            return [x0 + (x1 - x0) * e for x0, x1 in zip(a0, a1)]
+    return KF[-1][1:]
 noise_hi = smooth_noise(6, 11)
 
 
@@ -226,6 +271,31 @@ for fi in range(NF):
         img = img + (1 - img) * glow
         img = img * (1 - A[..., None]) + obj * A[..., None]
 
+    if nxt is not None and "kfink" in nxt["flags"].split() and tt >= nxt["t0"] - T_KF:
+        if not _ink:
+            _ink_setup()
+        if "kf_static" not in nxt:
+            A = nxt["a"]; car = nxt["fr"][0].astype(np.float32) / 255
+            ah = cv2.resize(A, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
+            ys, xs = np.nonzero(A > .5)
+            nxt["kf_static"] = dict(A=A, car=car, dist=cv2.distanceTransform((ah < .5).astype(np.uint8), cv2.DIST_L2, 5),
+                                    c=(float(xs.mean()) if len(xs) else W / 2, float(ys.mean()) if len(ys) else H / 2))
+        K = nxt["kf_static"]
+        t_in = tt - (nxt["t0"] - T_KF)
+        icol, ia = mono_ink(K["dist"], t_in * 9 * cfg.get("ink_speed", .35), cfg.get("ink_reach", 1.0))
+        A = K["A"][..., None]; ia = ia[..., None]
+        P = K["car"] * A + icol[..., None] * ia * (1 - A)          # premultiplied sticker: car on top of its ink
+        Pa = A + ia * (1 - A)
+        acc = np.zeros_like(P); acca = np.zeros_like(Pa); n = cfg.get("kf_blur_samples", 8)
+        for j in range(n):  # motion blur over one frame of shutter
+            p = np.clip((t_in + (j / n - .5) / FPS) / T_KF, 0, 1)
+            dxw, dyh, sc = _kf_at(p)
+            cx, cy = K["c"]
+            M = np.float32([[sc, 0, (1 - sc) * cx + dxw * W], [0, sc, (1 - sc) * cy + dyh * H]])
+            acc += cv2.warpAffine(P, M, (W, H), flags=cv2.INTER_LINEAR)
+            acca += cv2.warpAffine(Pa, M, (W, H), flags=cv2.INTER_LINEAR)[..., None]
+        acc /= n; acca /= n
+        img = img * (1 - acca) + acc
     if nxt is not None and "auratr" in nxt["flags"].split() and tt >= nxt["t0"] - T_AUR:
         lt2 = tt - (nxt["t0"] - T_AUR); p = lt2 / T_AUR
         n0 = nxt["fr"][0].astype(np.float32) / 255
