@@ -226,7 +226,17 @@ def mono_ink(dist, tt, reach):
     return cv2.resize(col, (W, H), interpolation=cv2.INTER_LINEAR), cv2.resize(ink, (W, H), interpolation=cv2.INTER_LINEAR)
 
 
-def _kf_at(p):
+DIRS = cfg.get("kf_dirs", [0, 180, 270, 45, 135, 90, 225, 315])  # entry angle per transition (0=from right)
+
+
+def kf_for(idx):
+    """enter from a different angle each time, overshoot PAST the target to the opposite side, settle on it"""
+    a = np.deg2rad(DIRS[idx % len(DIRS)]); ux, uy = np.cos(a), -np.sin(a)
+    o = cfg.get("kf_overshoot", .15)
+    return [[0.0, ux * .85, uy * .85, 1.15], [0.30, -ux * o, -uy * o, 1.15], [1.0, 0.0, 0.0, 1.0]]
+
+
+def _kf_at(p, KF=KF):
     for (p0, *a0), (p1, *a1) in zip(KF[:-1], KF[1:]):
         if p <= p1 or (p1 == KF[-1][0]):
             u = np.clip((p - p0) / max(p1 - p0, 1e-6), 0, 1)
@@ -301,6 +311,8 @@ def render_frame(fi):
             nxt["kf_static"] = dict(A=A, car=car, dist=cv2.distanceTransform((ah < .5).astype(np.uint8), cv2.DIST_L2, 5),
                                     c=(float(xs.mean()) if len(xs) else W / 2, float(ys.mean()) if len(ys) else H / 2))
         K = nxt["kf_static"]
+        if "kfp" not in nxt:
+            nxt["kfp"] = kf_for(sum(1 for q in shots[:k + 1] if "kfink" in q["flags"].split()))
         t_in = tt - (nxt["t0"] - TK)
         icol, ia = mono_ink(K["dist"], t_in * 9 * cfg.get("ink_speed", .35), cfg.get("ink_reach", 1.0))
         A = K["A"][..., None]; ia = ia[..., None]
@@ -309,7 +321,7 @@ def render_frame(fi):
         acc = np.zeros_like(P); acca = np.zeros_like(Pa); n = NBLUR[0]
         for j in range(n):  # motion blur over one frame of shutter
             p = np.clip((t_in + ((j + .5) / n - .5) / FPS) / TK, 0, 1)
-            dxw, dyh, sc = _kf_at(p)
+            dxw, dyh, sc = _kf_at(p, nxt["kfp"])
             cx, cy = K["c"]
             M = np.float32([[sc, 0, (1 - sc) * cx + dxw * W], [0, sc, (1 - sc) * cy + dyh * H]])
             acc += cv2.warpAffine(P, M, (W, H), flags=cv2.INTER_LINEAR)
