@@ -63,3 +63,12 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - User APPROVED the B&W ink v2 (`medusa.py --mono --reach 1.0 --speed 0.35`): "yes very good"
 - Intro jump cuts must stay inside one source scene. Find scene cuts with frame-diff (huayra_a scenes: 25.12–33.33 rolling, 41.29–45.33 rolling, 49.79–53.33 rolling). A jump that ran past 33.33 = the "broken clip" under the logo
 - BUG lesson: flag matching must be whole-word (`flags.split()`). "kfink" contained "ink" and fired the old ink-reveal + pre-roll offset (black blob + wrong scene)
+
+## Beat-sync lesson (Brant sound): the DROP is the 808 hit at **4.328s**, ~75ms BEFORE the clap grid (4.405)
+- Clap/snare onsets = the steady 170.17 BPM grid. The 808 kicks are syncopated (funk). For the drop cut, snap to the 808 attack (frame 4.333); keep the other hard-beat cuts on the clap grid
+- Detect kick attacks with a causal <100Hz envelope (+10dB rise in 30ms). Full-band onset detection lags the 808
+- First kfink transition then runs from the pre-drop clap (4.052) to the drop: per-shot `tkf`
+
+## Transition target shots = car FARTHER away (aura visible): `scripts/find_far_cars.py clip.mp4 0.5`
+- Keep shots where the car bbox is 4–35% of the frame with ≥3% margin on all sides; check each window stays inside one source scene (frame-diff)
+- Pagani picks: carbon 1.0 / 7.25 / 23.0 / 61.5 / 66.5 / 75.7, huayra_a 1.0 / 20.0 / 56.0

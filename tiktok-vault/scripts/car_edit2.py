@@ -133,7 +133,8 @@ for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
         a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
     if "preview" in flags.split() or "auratr" in flags.split() or "kfink" in flags.split():
         a = (fr[0], f"{os.path.basename(src)}_{start:.2f}")
-    shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump, jskip=jskip))
+    tkf = _x[0].get("tkf") if _x and isinstance(_x[0], dict) else None
+    shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump, jskip=jskip, tkf=tkf))
     t = t1
 DUR = t
 NF = int(round(DUR * FPS))
@@ -271,7 +272,8 @@ for fi in range(NF):
         img = img + (1 - img) * glow
         img = img * (1 - A[..., None]) + obj * A[..., None]
 
-    if nxt is not None and "kfink" in nxt["flags"].split() and tt >= nxt["t0"] - T_KF:
+    TK = (nxt or {}).get("tkf") or T_KF
+    if nxt is not None and "kfink" in nxt["flags"].split() and tt >= nxt["t0"] - TK:
         if not _ink:
             _ink_setup()
         if "kf_static" not in nxt:
@@ -281,14 +283,14 @@ for fi in range(NF):
             nxt["kf_static"] = dict(A=A, car=car, dist=cv2.distanceTransform((ah < .5).astype(np.uint8), cv2.DIST_L2, 5),
                                     c=(float(xs.mean()) if len(xs) else W / 2, float(ys.mean()) if len(ys) else H / 2))
         K = nxt["kf_static"]
-        t_in = tt - (nxt["t0"] - T_KF)
+        t_in = tt - (nxt["t0"] - TK)
         icol, ia = mono_ink(K["dist"], t_in * 9 * cfg.get("ink_speed", .35), cfg.get("ink_reach", 1.0))
         A = K["A"][..., None]; ia = ia[..., None]
         P = K["car"] * A + icol[..., None] * ia * (1 - A)          # premultiplied sticker: car on top of its ink
         Pa = A + ia * (1 - A)
         acc = np.zeros_like(P); acca = np.zeros_like(Pa); n = cfg.get("kf_blur_samples", 8)
         for j in range(n):  # motion blur over one frame of shutter
-            p = np.clip((t_in + ((j + .5) / n - .5) / FPS) / T_KF, 0, 1)
+            p = np.clip((t_in + ((j + .5) / n - .5) / FPS) / TK, 0, 1)
             dxw, dyh, sc = _kf_at(p)
             cx, cy = K["c"]
             M = np.float32([[sc, 0, (1 - sc) * cx + dxw * W], [0, sc, (1 - sc) * cy + dyh * H]])
