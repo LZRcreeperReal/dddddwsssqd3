@@ -117,6 +117,20 @@ if _need:
         cv2.imwrite(f"{CACHE}/car_{key}.png", (al * 255).astype(np.uint8))
     del _imgs
 
+# grab all shots in PARALLEL (minterpolate is single-threaded -> big speedup)
+from concurrent.futures import ThreadPoolExecutor
+_jobs = []; _t = 0.0
+for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
+    _d = beats * BEAT if beats > 0 else -beats; _t1 = _t + _d
+    _pre = T_INK if "ink" in flags.split() else 0.0
+    _js = (_x[0].get("jump_skip") if _x and isinstance(_x[0], dict) else None) or cfg.get("jump_skip", 0.8)
+    _ex = _js * (_d / BEAT + 2) if "jump" in flags.split() else 0.0
+    _jobs.append((src, start - _pre, _pre + (round(_t1 * FPS) - round(_t * FPS)) / FPS + _ex, "aura" not in flags.split(),
+                  cfg.get("cy", {}).get(str(k))))
+    _t = _t1
+with ThreadPoolExecutor(cfg.get("grab_threads", 6)) as _ex_:
+    _grabbed = list(_ex_.map(lambda j: grab(j[0], j[1], j[2], grade=j[3], cy=j[4]), _jobs))
+
 shots = []  # dict(frames, t0, t1, flags, alpha_for_transition)
 t = 0.0
 for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
@@ -127,7 +141,7 @@ for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
     jump = "jump" in flags.split()
     jskip = (_x[0].get("jump_skip") if _x and isinstance(_x[0], dict) else None) or cfg.get("jump_skip", 0.8)
     extra = jskip * (dur / BEAT + 2) if jump else 0.0
-    fr = grab(src, start - pre, pre + (round(t1 * FPS) - round(t * FPS)) / FPS + extra, grade="aura" not in flags.split(), cy=cy)
+    fr = _grabbed[k]
     a = None
     if "ink" in flags.split():
         a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
@@ -239,7 +253,10 @@ def frame_of(s, tt):
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                         "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", str(cfg.get("crf", 10)), "-preset", "slower", "-tune", "film", "-profile:v", "high",
                         "-pix_fmt", "yuv420p", cfg["out"] + ".v.mp4"], stdin=subprocess.PIPE)
-for fi in range(NF):
+NBLUR = [cfg.get("kf_blur_samples", 8)]
+KF_ACTIVE = [False]
+def render_frame(fi):
+    KF_ACTIVE[0] = False
     tt = fi / FPS
     k = max(j for j, s in enumerate(shots) if s["t0"] <= tt + 1e-6)
     s = shots[k]
@@ -274,6 +291,7 @@ for fi in range(NF):
 
     TK = (nxt or {}).get("tkf") or T_KF
     if nxt is not None and "kfink" in nxt["flags"].split() and tt >= nxt["t0"] - TK:
+        KF_ACTIVE[0] = True
         if not _ink:
             _ink_setup()
         if "kf_static" not in nxt:
@@ -288,7 +306,7 @@ for fi in range(NF):
         A = K["A"][..., None]; ia = ia[..., None]
         P = K["car"] * A + icol[..., None] * ia * (1 - A)          # premultiplied sticker: car on top of its ink
         Pa = A + ia * (1 - A)
-        acc = np.zeros_like(P); acca = np.zeros_like(Pa); n = cfg.get("kf_blur_samples", 8)
+        acc = np.zeros_like(P); acca = np.zeros_like(Pa); n = NBLUR[0]
         for j in range(n):  # motion blur over one frame of shutter
             p = np.clip((t_in + ((j + .5) / n - .5) / FPS) / TK, 0, 1)
             dxw, dyh, sc = _kf_at(p)
@@ -360,7 +378,20 @@ for fi in range(NF):
     fo = cfg.get("fade_out", .45)
     if tt > DUR - fo:
         img = img * max(0, (DUR - tt) / fo)
+    return img
+enc2 = None
+if cfg.get("out_noblur"):
+    enc2 = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", str(cfg.get("crf", 10)), "-preset", "slower", "-tune", "film", "-profile:v", "high", "-pix_fmt", "yuv420p", cfg["out_noblur"] + ".v.mp4"], stdin=subprocess.PIPE)
+for fi in range(NF):
+    NBLUR[0] = cfg.get("kf_blur_samples", 8)
+    img = render_frame(fi)
     enc.stdin.write((np.clip(img, 0, 1) * 255 + .5).astype(np.uint8).tobytes())
+    if enc2:
+        if KF_ACTIVE[0]:
+            NBLUR[0] = 1; img = render_frame(fi)
+        enc2.stdin.write((np.clip(img, 0, 1) * 255 + .5).astype(np.uint8).tobytes())
+if enc2:
+    enc2.stdin.close(); enc2.wait()
 enc.stdin.close(); enc.wait()
 
 revs = [(sh, c) for sh, c in zip(shots, cfg["shots"]) if "rev" in c[3].split()]
@@ -385,8 +416,11 @@ for j, (sh, c) in enumerate(revs):  # car audio keeps playing under the next cut
     mixes.append(f"[r{j}]")
 fc += (f"{''.join(mixes)}amix=inputs={len(mixes)}:normalize=0:duration=first,"
        f"alimiter=limit=0.95,afade=t=out:st={DUR - .3}:d=0.3[a]")
-subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", fc,
-                "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-shortest",
-                "-movflags", "+faststart", cfg["out"]], check=True)
-os.remove(cfg["out"] + ".v.mp4")
-print("wrote", cfg["out"], f"{DUR:.2f}s")
+for outp in [cfg["out"]] + ([cfg["out_noblur"]] if cfg.get("out_noblur") else []):
+    inp = list(inputs); inp[1] = outp + ".v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *inp, "-filter_complex", fc,
+                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-shortest",
+                    "-movflags", "+faststart", outp], check=True)
+    os.remove(outp + ".v.mp4")
+    print("wrote", outp, f"{DUR:.2f}s")
+
