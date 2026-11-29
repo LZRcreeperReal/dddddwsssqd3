@@ -244,7 +244,7 @@ def frame_of(s, tt):
     if s.get("jump"):  # jump cut: on every song beat the clip skips ahead jump_skip seconds
         nb = int(np.floor((tt - BEAT0) / BEAT + 1e-6)) - int(np.floor((s["t0"] - BEAT0) / BEAT + 1e-6))
         st += s.get("jskip", cfg.get("jump_skip", 0.8)) * max(nb, 0)
-    i = int(round(st * FPS))
+    i = int(np.floor(st * FPS + 0.5001))  # consistent rounding (round() is half-to-even -> dup/skip frames)
     if i >= len(s["fr"]) + 1:
         print(f"WARNING freeze: shot at {s['t0']:.2f}s ran out of frames ({i}/{len(s['fr'])})")
     return s["fr"][min(max(i, 0), len(s["fr"]) - 1)].astype(np.float32) / 255
