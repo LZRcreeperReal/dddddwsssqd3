@@ -74,3 +74,4 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - Pagani picks: carbon 1.0 / 7.25 / 23.0 / 61.5 / 66.5 / 75.7, huayra_a 1.0 / 20.0 / 56.0
 - kfink v2: each transition enters from a different angle (right, left, bottom, top-right, top-left, top, bottom-left, bottom-right), overshoots past its spot to the opposite side (Cubic Out), then settles back onto the next clip's car (Cubic In)
 - Hard-beat spacing: the first hard cut must match the others (user: same spacing as the rest), so first = second - 2 beats
+- Rev voice leak: the review's in-car rev at 484s had the reviewer talking. Fix = demucs `--two-stems=vocals` on the rev window and use no_vocals.wav (clean span 484.5–487). Always strip vocals from rev audio taken from review videos
