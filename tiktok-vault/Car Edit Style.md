@@ -62,3 +62,4 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - Used on the soft beat between every hard-beat clip change, every time a different car angle. Every post-drop shot must be a separable car angle (full car / wheel), so close-ups get dropped
 - User APPROVED the B&W ink v2 (`medusa.py --mono --reach 1.0 --speed 0.35`): "yes very good"
 - Intro jump cuts must stay inside one source scene. Find scene cuts with frame-diff (huayra_a scenes: 25.12–33.33 rolling, 41.29–45.33 rolling, 49.79–53.33 rolling). A jump that ran past 33.33 = the "broken clip" under the logo
+- BUG lesson: flag matching must be whole-word (`flags.split()`). "kfink" contained "ink" and fired the old ink-reveal + pre-roll offset (black blob + wrong scene)

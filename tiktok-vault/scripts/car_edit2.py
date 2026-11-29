@@ -106,7 +106,7 @@ intro = cfg["intro_dur"]
 # ---- pre-pass: car cutouts first (cutout models need ~9GB, so do them before holding every frame in RAM)
 _need = []
 for src, start, beats, flags, *_x in cfg["shots"]:
-    if "preview" in flags or "auratr" in flags.split() or "kfink" in flags.split():
+    if "preview" in flags.split() or "auratr" in flags.split() or "kfink" in flags.split():
         key = f"{os.path.basename(src)}_{start:.2f}"
         if not os.path.exists(f"{CACHE}/car_{key}.png"):
             _need.append((src, start, key))
@@ -122,16 +122,16 @@ t = 0.0
 for k, (src, start, beats, flags, *_x) in enumerate(cfg["shots"]):
     dur = beats * BEAT if beats > 0 else -beats  # negative beats = seconds
     t1 = t + dur
-    pre = T_INK if "ink" in flags else 0.0
+    pre = T_INK if "ink" in flags.split() else 0.0
     cy = cfg.get("cy", {}).get(str(k))
     jump = "jump" in flags.split()
     jskip = (_x[0].get("jump_skip") if _x and isinstance(_x[0], dict) else None) or cfg.get("jump_skip", 0.8)
     extra = jskip * (dur / BEAT + 2) if jump else 0.0
     fr = grab(src, start - pre, pre + (round(t1 * FPS) - round(t * FPS)) / FPS + extra, grade="aura" not in flags.split(), cy=cy)
     a = None
-    if "ink" in flags:
+    if "ink" in flags.split():
         a = (fr[int(pre * FPS * .5)], f"{os.path.basename(src)}_{start - pre / 2:.2f}")
-    if "preview" in flags or "auratr" in flags.split() or "kfink" in flags.split():
+    if "preview" in flags.split() or "auratr" in flags.split() or "kfink" in flags.split():
         a = (fr[0], f"{os.path.basename(src)}_{start:.2f}")
     shots.append(dict(fr=fr, t0=t, t1=t1, pre=pre, flags=flags, a=a, jump=jump, jskip=jskip))
     t = t1
@@ -247,7 +247,7 @@ for fi in range(NF):
     nxt = shots[k + 1] if k + 1 < len(shots) else None
 
     # ---- outgoing transitions (drawn over the tail of the current shot)
-    if nxt is not None and "ink" in nxt["flags"] and tt >= nxt["t0"] - T_INK:
+    if nxt is not None and "ink" in nxt["flags"].split() and tt >= nxt["t0"] - T_INK:
         p = (tt - (nxt["t0"] - T_INK)) / T_INK
         nimg = frame_of(nxt, tt)
         A = cv2.GaussianBlur(nxt["a"], (0, 0), 3)
@@ -261,7 +261,7 @@ for fi in range(NF):
         img = img + (1 - img) * fringe[..., None] * 0.95
         if p > .72:  # radial whip blur onto the beat
             img = radial_blur(img, (p - .72) / .28 * 1.6)
-    if nxt is not None and "preview" in nxt["flags"] and tt >= nxt["t0"] - T_PRE:
+    if nxt is not None and "preview" in nxt["flags"].split() and tt >= nxt["t0"] - T_PRE:
         p = (tt - (nxt["t0"] - T_PRE)) / T_PRE
         n0 = nxt["fr"][0].astype(np.float32) / 255
         A = nxt["a"] * min(1, p / cfg.get("preview_pop", 0.08))   # pops in almost instantly (like the ref)
