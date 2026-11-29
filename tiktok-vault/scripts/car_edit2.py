@@ -61,7 +61,7 @@ def grab(src, start, dur, grade=True, cy=None):
         geo = f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}"
     rate = _src_fps(src)
     # 24fps sources: motion-interpolate to 30 (plain fps= repeats every 4th frame = visible stutter/freeze)
-    tfps = f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" if abs(rate - FPS) > 1.5 and rate < FPS else f"fps={FPS}"
+    tfps = f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1:scd=none" if abs(rate - FPS) > 1.5 and rate < FPS else f"fps={FPS}"
     vf = f"{tfps},{geo},{SHARP}" + ("," + GRADE if grade else "")
     p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(start, 0):.3f}", "-i", src, "-t", f"{dur + .3:.3f}",
                         "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True)
