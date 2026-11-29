@@ -17,7 +17,7 @@ def car_alpha_batch(imgs, refine=True):
     for k, im in enumerate(imgs):
         cv2.imwrite(f"{td}/{k:04d}.png", cv2.cvtColor(im, cv2.COLOR_RGB2BGR))
     subprocess.run([sys.executable, os.path.abspath(__file__), "--detect", td], check=True)
-    ms = [cv2.imread(f"{td}/m{k:04d}.png", cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255 for k in range(len(imgs))]
+    ms = [cv2.imread(f"{td}/masks/m{k:04d}.png", cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255 for k in range(len(imgs))]
     if not refine:
         return ms
     subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cutout_seq.py"),
@@ -76,7 +76,8 @@ if __name__ == "__main__" and sys.argv[1] == "--detect":
     torch.set_num_threads(4)
     for f in sorted(glob.glob(sys.argv[2] + "/[0-9]*.png")):
         m = car_alpha(cv2.cvtColor(cv2.imread(f), cv2.COLOR_BGR2RGB), refine=False)
-        cv2.imwrite(os.path.join(sys.argv[2], "m" + os.path.basename(f)), (m * 255).astype(np.uint8))
+        os.makedirs(os.path.join(sys.argv[2], "masks"), exist_ok=True)
+        cv2.imwrite(os.path.join(sys.argv[2], "masks", "m" + os.path.basename(f)), (m * 255).astype(np.uint8))
 elif __name__ == "__main__":
     img = cv2.cvtColor(cv2.imread(sys.argv[1]), cv2.COLOR_BGR2RGB)
     a = car_alpha(img)
