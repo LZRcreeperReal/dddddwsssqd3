@@ -233,7 +233,8 @@ def kf_for(idx):
     """enter from a different angle each time, overshoot PAST the target to the opposite side, settle on it"""
     a = np.deg2rad(DIRS[idx % len(DIRS)]); ux, uy = np.cos(a), -np.sin(a)
     o = cfg.get("kf_overshoot", .15)
-    return [[0.0, ux * .85, uy * .85, 1.15], [0.30, -ux * o, -uy * o, 1.15], [1.0, 0.0, 0.0, 1.0]]
+    s_ = cfg.get("kf_scale", 1.15)
+    return [[0.0, ux * .85, uy * .85, s_], [0.30, -ux * o, -uy * o, s_], [1.0, 0.0, 0.0, 1.0]]
 
 
 def _kf_at(p, KF=KF):
