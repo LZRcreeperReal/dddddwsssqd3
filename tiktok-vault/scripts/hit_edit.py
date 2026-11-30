@@ -41,7 +41,7 @@ def grab(src, start, dur):
 # ---- assign a source window to every segment
 segs = []  # (t0, t1, style, src, start)
 for t0s, t1s, style, pool in cfg["sections"]:
-    seg_b = [b for b in bounds if t0s - 1e-6 <= b <= t1s + 1e-6]
+    seg_b = sorted(set([t0s] + [b for b in bounds if t0s + .02 < b < t1s - .02] + [t1s]))
     if style == "jump":  # small cuts: each pool shot spans several hits, jumping ahead at every hit
         per = max(1, int(np.ceil((len(seg_b) - 1) / len(pool))))
         for i in range(len(seg_b) - 1):
@@ -53,6 +53,29 @@ for t0s, t1s, style, pool in cfg["sections"]:
             src, st = pool[i % len(pool)]
             segs.append((seg_b[i], seg_b[i + 1], style, src, st))
 segs.sort()
+# ---- keep every window inside ONE source scene (shift past / before scene cuts)
+_sc = {}
+def scene_cuts(src):
+    if src not in _sc:
+        fn = f"{CACHE}/scenes_{os.path.basename(src)}.npy"
+        if not os.path.exists(fn):
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", "scale=96:48", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                 capture_output=True).stdout
+            f = np.frombuffer(raw, np.uint8).reshape(-1, 48, 96).astype(np.float32); r = src_fps(src)
+            d = np.abs(np.diff(f, axis=0)).mean((1, 2))
+            np.save(fn, np.array([(i + 1) / r for i in range(len(d)) if d[i] > 14 and d[i] > 3 * np.median(d[max(0, i - 6):i + 7])]))
+        _sc[src] = np.load(fn)
+    return _sc[src]
+fixed = []
+for t0, t1, style, src, st in segs:
+    dur = t1 - t0 + .1
+    for _ in range(3):
+        c = [x for x in scene_cuts(src) if st < x < st + dur]
+        if not c: break
+        nxt = [x for x in scene_cuts(src) if x > c[0] + .01]
+        st = c[0] + .05 if (not nxt or nxt[0] - c[0] > dur + .1) else c[0] - dur - .05
+    fixed.append((t0, t1, style, src, st))
+segs = fixed
 print(len(segs), "segments")
 
 # ---- cutouts for aura pops (separate processes; bria needs ~9GB)
