@@ -75,3 +75,9 @@ Ref: user's own edit, "high quality greyscale koenigsegg edit", Mountain King Fu
 - kfink v2: each transition enters from a different angle (right, left, bottom, top-right, top-left, top, bottom-left, bottom-right), overshoots past its spot to the opposite side (Cubic Out), then settles back onto the next clip's car (Cubic In)
 - Hard-beat spacing: the first hard cut must match the others (user: same spacing as the rest), so first = second - 2 beats
 - Rev voice leak: the review's in-car rev at 484s had the reviewer talking. Fix = demucs `--two-stems=vocals` on the rev window and use no_vocals.wav (clean span 484.5–487). Always strip vocals from rev audio taken from review videos
+
+## Regera hard edit (Nov 2026): `scripts/hit_edit.py`
+- Song: "Deep End (Hardtekk)" TikTok sound (~20s, ~131 BPM with fills and speed changes). Cut on EVERY detected kick (<120Hz attack detector) even where the spacing changes
+- Transition style changes by section: small jump cuts (0–4.9) → hold through the breakdown → B&W ink "aura pops" on every hit (6.87–12.74) → white flashes on every hit (12.74–end)
+- Clips: regA = cinematic Regera film (1920x960, 23.976fps, so minterpolate). Car-only windows via `scripts/scan_car_shots.py` (car detected, no person). Avoid the logo overlay (~27–31s) and the end credits (665s+). regB = 720p review, unused
+- Output 1920x960 native (no zoom/upscale)
