@@ -269,7 +269,7 @@ KF_ACTIVE = [False]
 def render_frame(fi):
     KF_ACTIVE[0] = False
     tt = fi / FPS
-    k = max(j for j, s in enumerate(shots) if s["t0"] <= tt + 1e-6)
+    k = max(j for j, s in enumerate(shots) if s["t0"] <= tt + 0.5 / FPS)  # cut on the NEAREST frame (±16ms), not the next
     s = shots[k]
     img = frame_of(s, tt)
     lt = tt - s["t0"]
@@ -290,7 +290,7 @@ def render_frame(fi):
         img = img + (1 - img) * fringe[..., None] * 0.95
         if p > .72:  # radial whip blur onto the beat
             img = radial_blur(img, (p - .72) / .28 * 1.6)
-    if nxt is not None and "preview" in nxt["flags"].split() and tt >= nxt["t0"] - T_PRE:
+    if nxt is not None and "preview" in nxt["flags"].split() and tt >= nxt["t0"] - T_PRE - 0.5 / FPS:
         p = (tt - (nxt["t0"] - T_PRE)) / T_PRE
         n0 = nxt["fr"][0].astype(np.float32) / 255
         A = nxt["a"] * min(1, p / cfg.get("preview_pop", 0.08))   # pops in almost instantly (like the ref)
@@ -301,7 +301,7 @@ def render_frame(fi):
         img = img * (1 - A[..., None]) + obj * A[..., None]
 
     TK = (nxt or {}).get("tkf") or T_KF
-    if nxt is not None and "kfink" in nxt["flags"].split() and tt >= nxt["t0"] - TK:
+    if nxt is not None and "kfink" in nxt["flags"].split() and tt >= nxt["t0"] - TK - 0.5 / FPS:
         KF_ACTIVE[0] = True
         if not _ink:
             _ink_setup()
